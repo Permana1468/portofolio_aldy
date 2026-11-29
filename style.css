@@ -27,7 +27,6 @@ html {
   background-color: var(--color-bg);
   font-family: var(--font-body);
   color: var(--color-text);
-  scroll-behavior: smooth;
   -ms-overflow-style: none;
   scrollbar-width: none;
 }
@@ -69,16 +68,22 @@ canvas {
   display: block;
 }
 
-/* Dark Overlay Layer for Contrast */
+/* Dark Overlay Layer for Contrast (progressively dims on scroll) */
 .dark-overlay {
+  --scroll-dim: 0.25;
   position: absolute;
   top: 0;
   left: 0;
   width: 100%;
   height: 100%;
-  background: radial-gradient(circle at center, rgba(3, 3, 5, 0.3) 0%, rgba(3, 3, 5, 0.65) 100%);
+  background: linear-gradient(
+    to bottom,
+    rgba(3, 3, 5, var(--scroll-dim)) 0%,
+    rgba(3, 3, 5, calc(var(--scroll-dim) + 0.14)) 100%
+  );
   pointer-events: none;
   z-index: 2;
+  transition: background 0.15s linear;
 }
 
 /* Navigation Bar */
@@ -3035,7 +3040,7 @@ form.sign-in-form {
 .projects-carousel-container {
   width: 100%;
   position: relative;
-  min-height: 550px;
+  min-height: 590px;
   display: flex;
   justify-content: center;
   align-items: center;
@@ -3050,7 +3055,7 @@ form.sign-in-form {
 .projects-carousel-track {
   width: 100%;
   height: 100%;
-  min-height: 490px;
+  min-height: 530px;
   position: relative;
   display: flex;
   justify-content: center;
@@ -3060,25 +3065,25 @@ form.sign-in-form {
 
 .projects-carousel-track .project-card {
   position: absolute;
-  width: 380px;
+  width: 390px;
   max-width: 90vw;
-  height: 480px;
+  height: 525px;
   margin-bottom: 0;
   transition: transform 0.65s cubic-bezier(0.25, 1, 0.4, 1), opacity 0.65s ease, filter 0.65s ease, box-shadow 0.65s ease, border-color 0.65s ease;
   transform-origin: center center;
   will-change: transform, opacity, filter;
-  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.4);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
   display: flex;
   flex-direction: column;
   justify-content: space-between;
   box-sizing: border-box;
-  padding: 2.25rem;
+  padding: 1.5rem 1.75rem;
   border-radius: 24px;
 }
 
 .projects-carousel-track .project-card .project-desc {
   display: -webkit-box;
-  -webkit-line-clamp: 4;
+  -webkit-line-clamp: 3;
   -webkit-box-orient: vertical;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -3096,42 +3101,41 @@ form.sign-in-form {
   box-shadow: 0 16px 45px rgba(255, 85, 0, 0.35), 0 0 25px rgba(255, 85, 0, 0.2);
 }
 
-/* 2. Side Cards - Left 1 & Right 1 (Background Blurred & Scaled Down) */
+/* 2. Side Cards - Left 1 & Right 1 (Clear enough to preview) */
 .projects-carousel-track .project-card.coverflow-left-1 {
-  transform: translateX(-58%) scale(0.82) rotateY(15deg);
-  opacity: 0.5;
-  filter: blur(5px);
+  transform: translateX(-62%) scale(0.84) rotateY(14deg);
+  opacity: 0.78;
+  filter: blur(1.5px);
   z-index: 5;
   cursor: pointer;
   pointer-events: auto;
 }
 
 .projects-carousel-track .project-card.coverflow-right-1 {
-  transform: translateX(58%) scale(0.82) rotateY(-15deg);
-  opacity: 0.5;
-  filter: blur(5px);
+  transform: translateX(62%) scale(0.84) rotateY(-14deg);
+  opacity: 0.78;
+  filter: blur(1.5px);
   z-index: 5;
   cursor: pointer;
   pointer-events: auto;
 }
 
 .projects-carousel-track .project-card.coverflow-left-1:hover {
-  opacity: 0.8;
-  filter: blur(2px);
-  transform: translateX(-58%) scale(0.86) rotateY(8deg);
+  opacity: 0.95;
+  filter: blur(0px);
+  transform: translateX(-60%) scale(0.88) rotateY(8deg);
 }
 
 .projects-carousel-track .project-card.coverflow-right-1:hover {
-  opacity: 0.8;
-  filter: blur(2px);
-  transform: translateX(58%) scale(0.86) rotateY(-8deg);
+  opacity: 0.95;
+  filter: blur(0px);
+  transform: translateX(60%) scale(0.88) rotateY(-8deg);
 }
 
 /* 3. Far Cards (Hidden in background) */
 .projects-carousel-track .project-card.coverflow-far-left {
   transform: translateX(-120%) scale(0.65) rotateY(25deg);
   opacity: 0;
-  filter: blur(10px);
   z-index: 1;
   pointer-events: none;
 }
@@ -3139,7 +3143,6 @@ form.sign-in-form {
 .projects-carousel-track .project-card.coverflow-far-right {
   transform: translateX(120%) scale(0.65) rotateY(-25deg);
   opacity: 0;
-  filter: blur(10px);
   z-index: 1;
   pointer-events: none;
 }
@@ -3147,26 +3150,353 @@ form.sign-in-form {
 /* Responsive Coverflow for Mobile Screens */
 @media (max-width: 768px) {
   .projects-carousel-container {
-    min-height: 520px;
+    min-height: 560px;
     perspective: 800px;
     padding: 1.5rem 0 2.5rem 0;
   }
 
   .projects-carousel-track .project-card {
     width: 88vw;
-    height: 460px;
+    height: 500px;
+    padding: 1.25rem;
   }
 
   .projects-carousel-track .project-card.coverflow-left-1 {
-    transform: translateX(-42%) scale(0.78) rotateY(12deg);
-    opacity: 0.4;
-    filter: blur(5px);
+    transform: translateX(-42%) scale(0.8) rotateY(12deg);
+    opacity: 0.68;
+    filter: blur(1.5px);
   }
 
   .projects-carousel-track .project-card.coverflow-right-1 {
-    transform: translateX(42%) scale(0.78) rotateY(-12deg);
-    opacity: 0.4;
-    filter: blur(5px);
+    transform: translateX(42%) scale(0.8) rotateY(-12deg);
+    opacity: 0.68;
+    filter: blur(1.5px);
   }
+}
+
+/* ==========================================================================
+   Hero Action Buttons, Project Mockups, Case Study Modal, Copy Email, Footer
+   ========================================================================== */
+.hero-action-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin-top: 1.15rem;
+}
+
+.btn-hero-primary,
+.btn-hero-secondary {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+  padding: 0.7rem 1.25rem;
+  border-radius: 999px;
+  font-size: 0.88rem;
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+  transition: transform 0.25s ease, box-shadow 0.25s ease, background 0.25s ease, border-color 0.25s ease;
+}
+
+.btn-hero-primary {
+  background: var(--color-primary);
+  color: #ffffff;
+  border: 1px solid var(--color-primary);
+  box-shadow: 0 6px 20px rgba(255, 85, 0, 0.35);
+}
+
+.btn-hero-primary:hover {
+  background: var(--color-primary-hover);
+  transform: translateY(-2px);
+  box-shadow: 0 10px 26px rgba(255, 85, 0, 0.5);
+}
+
+.btn-hero-secondary {
+  background: rgba(255, 255, 255, 0.08);
+  color: #ffffff;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  backdrop-filter: blur(10px);
+}
+
+.btn-hero-secondary:hover {
+  background: rgba(255, 255, 255, 0.16);
+  border-color: rgba(255, 255, 255, 0.45);
+  transform: translateY(-2px);
+}
+
+.skill-tag i {
+  margin-right: 0.4rem;
+  color: var(--color-primary);
+}
+
+/* Project Browser Mockup Preview */
+.project-mockup {
+  width: 100%;
+  height: 118px;
+  border-radius: 12px;
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: linear-gradient(135deg, #0f172a 0%, #1e1b4b 100%);
+  display: flex;
+  flex-direction: column;
+  margin-bottom: 0.85rem;
+  flex-shrink: 0;
+}
+
+.project-mockup.has-image img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.project-mockup.theme-desa {
+  background: linear-gradient(135deg, #0f291e 0%, #164e63 100%);
+}
+
+.project-mockup.theme-nexa {
+  background: linear-gradient(135deg, #1e1b4b 0%, #4c1d95 100%);
+}
+
+.project-mockup.theme-shield {
+  background: linear-gradient(135deg, #090d16 0%, #1e293b 100%);
+}
+
+.mockup-topbar {
+  height: 22px;
+  background: rgba(0, 0, 0, 0.35);
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0 10px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.mockup-topbar .dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+}
+.mockup-topbar .dot.red { background: #ff5f56; }
+.mockup-topbar .dot.yellow { background: #ffbd2e; }
+.mockup-topbar .dot.green { background: #27c93f; }
+
+.mockup-url {
+  margin-left: 6px;
+  font-size: 0.68rem;
+  color: rgba(255, 255, 255, 0.65);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.mockup-body {
+  flex: 1;
+  padding: 0.65rem 0.9rem;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 0.35rem;
+}
+
+.mockup-badge {
+  font-size: 0.62rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: #ff9f43;
+}
+
+.mockup-headline {
+  font-family: var(--font-heading);
+  font-size: 0.92rem;
+  font-weight: 700;
+  color: #ffffff;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.mockup-bars {
+  display: flex;
+  gap: 6px;
+  margin-top: 2px;
+}
+
+.mockup-bars span {
+  height: 5px;
+  border-radius: 99px;
+  background: rgba(255, 255, 255, 0.22);
+}
+.mockup-bars span:first-child { width: 45%; background: rgba(255, 85, 0, 0.65); }
+.mockup-bars span:last-child { width: 28%; }
+
+.project-actions-row {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  margin-top: 0.85rem;
+  flex-wrap: wrap;
+}
+
+.project-case-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.5rem 0.95rem;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.09);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  color: #ffffff;
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.25s ease;
+}
+
+.project-case-btn:hover {
+  background: rgba(255, 85, 0, 0.2);
+  border-color: var(--color-primary);
+  color: #ffffff;
+}
+
+/* Case Study Modal */
+.case-modal-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(3, 3, 5, 0.82);
+  backdrop-filter: blur(8px);
+  z-index: 200;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1.25rem;
+}
+
+.case-modal-overlay.hidden {
+  display: none;
+}
+
+.case-modal-card {
+  width: 100%;
+  max-width: 720px;
+  max-height: 90vh;
+  overflow-y: auto;
+  padding: 2rem;
+  border-radius: 24px;
+  background: rgba(15, 17, 26, 0.96);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+}
+
+.case-modal-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 1rem;
+  margin-bottom: 1.25rem;
+}
+
+.case-modal-title {
+  font-family: var(--font-heading);
+  font-size: 1.5rem;
+  font-weight: 700;
+  color: #ffffff;
+  margin-top: 0.4rem;
+}
+
+.case-modal-close {
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  color: #ffffff;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  font-size: 1.4rem;
+  line-height: 1;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.case-modal-visual .project-mockup {
+  height: 150px;
+  margin-bottom: 1.25rem;
+}
+
+.case-modal-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 1rem;
+  margin-bottom: 1.5rem;
+}
+
+.case-block {
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 14px;
+  padding: 1rem;
+}
+
+.case-block h4 {
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: var(--color-primary);
+  margin-bottom: 0.45rem;
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.case-block p {
+  font-size: 0.88rem;
+  color: rgba(255, 255, 255, 0.85);
+  line-height: 1.55;
+}
+
+.case-modal-footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+/* Contact Click-to-Copy Email Button */
+.contact-copy-email-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  background: rgba(255, 85, 0, 0.14);
+  border: 1px solid rgba(255, 85, 0, 0.4);
+  color: #ffffff;
+  padding: 0.45rem 0.9rem;
+  border-radius: 10px;
+  font-size: 0.88rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.contact-copy-email-btn:hover {
+  background: var(--color-primary);
+  border-color: var(--color-primary);
+}
+
+/* Footer Quick Nav */
+.footer-quick-nav {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 1.25rem;
+  margin-bottom: 1.25rem;
+}
+
+.footer-quick-nav a {
+  color: var(--color-text-muted);
+  text-decoration: none;
+  font-size: 0.88rem;
+  font-weight: 500;
+  transition: color 0.2s ease;
+}
+
+.footer-quick-nav a:hover {
+  color: var(--color-primary);
 }
 

@@ -58,30 +58,44 @@ export default async function handler(req, res) {
     }
   }
 
+function normalizeArticle(row) {
+  if (!row) return null;
+  const img = row.image_url || row.imageUrl || '';
+  return {
+    ...row,
+    imageUrl: img,
+    image_url: img
+  };
+}
+
   // GET: Fetch all news or single article by ID
   if (req.method === 'GET') {
     try {
       const id = req.query.id;
       if (id) {
         if (sql) {
-          const rows = await sql`SELECT * FROM berita WHERE id = ${id}`;
+          const numericId = Number(id);
+          if (!Number.isInteger(numericId) || numericId <= 0) {
+            return res.status(404).json({ success: false, error: 'Artikel berita tidak ditemukan.' });
+          }
+          const rows = await sql`SELECT * FROM berita WHERE id = ${numericId}`;
           if (rows && rows.length > 0) {
-            return res.status(200).json({ success: true, source: 'database', data: rows[0] });
+            return res.status(200).json({ success: true, source: 'database', data: normalizeArticle(rows[0]) });
           }
           return res.status(404).json({ success: false, error: 'Artikel berita tidak ditemukan.' });
         }
         const item = demoBeritaStore.find(b => String(b.id) === String(id));
         if (item) {
-          return res.status(200).json({ success: true, source: 'demo', data: item });
+          return res.status(200).json({ success: true, source: 'demo', data: normalizeArticle(item) });
         }
         return res.status(404).json({ success: false, error: 'Artikel berita tidak ditemukan.' });
       }
 
       if (sql) {
         const rows = await sql`SELECT * FROM berita ORDER BY id DESC`;
-        return res.status(200).json({ success: true, source: 'database', data: rows });
+        return res.status(200).json({ success: true, source: 'database', data: rows.map(normalizeArticle) });
       }
-      return res.status(200).json({ success: true, source: 'demo', data: demoBeritaStore });
+      return res.status(200).json({ success: true, source: 'demo', data: demoBeritaStore.map(normalizeArticle) });
     } catch (error) {
       return res.status(500).json({ success: false, error: error.message });
     }
@@ -150,7 +164,11 @@ export default async function handler(req, res) {
       }
 
       if (sql) {
-        await sql`DELETE FROM berita WHERE id = ${id}`;
+        const numericId = Number(id);
+        if (!Number.isInteger(numericId) || numericId <= 0) {
+          return res.status(400).json({ success: false, error: 'ID berita tidak valid.' });
+        }
+        await sql`DELETE FROM berita WHERE id = ${numericId}`;
       } else {
         demoBeritaStore = demoBeritaStore.filter(item => String(item.id) !== String(id));
       }

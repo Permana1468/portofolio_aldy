@@ -7,48 +7,70 @@ let siteContentStore = {
     subtitle: 'Halo, Nama Saya',
     titleLine1: 'Muhamad',
     titleLine2: 'Aldiansyah',
-    tagline: 'Saya Seorang Digital Planner & Creator yang Menghubungkan data, design dan kode menjadi solusi nyata.',
-    description: 'Berpengalaman dalam tata kelola perencanaan administrasi, dipadukan dengan kecintaan merancang antarmuka visual dan membangun aplikasi web yang fungsional serta berdampak.'
+    tagline: 'Saya Seorang Digital System Architect & Solution Creator yang Mengubah Data dan Alur Kerja Menjadi Solusi Digital Nyata.',
+    description: 'Berpengalaman dalam tata kelola perencanaan dan administrasi publik, dipadukan dengan keahlian merancang antarmuka modern (UI/UX) serta membangun sistem berbasis web yang terstruktur, efisien, dan berdampak langsung.'
   },
   about: {
     badge: '# Tentang Saya',
-    title: 'Digital Planner & Visual Developer',
-    description1: 'Berbekal latar belakang dalam perencanaan digital dan administrasi, saya berfokus pada efisiensi sistem dan keindahan visual antarmuka web modern.',
-    description2: 'Setiap proyek dikerjakan dengan pendekatan berbasis data, desain intuitif, serta performa kode murni yang responsif di berbagai perangkat.'
+    title: 'Sinergi Tata Kelola, Desain & Sistem Digital',
+    description1: 'Saya berperan aktif di bidang Administrasi Perencanaan Desa Cimanggu I, di mana saya terbiasa menyusun dokumen strategis, memetakan alur data, dan memastikan ketepatan regulasi. Dari pengalaman lapangan ini, saya memahami betul bagaimana merancang sistem yang terstruktur dan menyelesaikan masalah nyata bagi pengguna.',
+    description2: 'Di sisi lain, keahlian saya dalam desain visual dan perancangan sistem digital menjadi jembatan untuk menghadirkan transformasi teknologi. Saya memadukan kepekaan estetika antarmuka dengan arsitektur web modern untuk menciptakan sistem digitalisasi administrasi maupun aplikasi bisnis yang rapi, aman, dan mudah digunakan oleh siapa saja.'
   },
   projects: [
     {
       id: 1,
-      tag: 'System Digitalisasi Desa (SDD)',
+      tag: 'SISTEM DIGITALISASI DESA (SDD)',
       title: 'Portal Resmi Desa Cimanggu I',
-      desc: 'Website portal resmi Desa Cimanggu I yang memadukan sistem digitalisasi administrasi desa, transparansi informasi publik, serta integrasi layanan masyarakat.',
-      tech: ['Digitalisasi Desa', 'Tata Kelola Web', 'UI/UX & System Integration'],
-      url: 'https://www.desacimanggusatu.web.id'
+      desc: 'Website portal resmi Desa Cimanggu I yang memadukan sistem digitalisasi administrasi desa, transparansi informasi publik, serta integrasi layanan masyarakat yang responsif dan mudah diakses.',
+      tech: ['Digitalisasi Desa', 'Arsitektur Web', 'Desain UI/UX & Integrasi Sistem'],
+      url: 'https://www.desacimanggusatu.web.id',
+      image: '',
+      theme: 'theme-desa',
+      caseStudy: {
+        problem: 'Pelayanan administrasi surat-menyurat dan penyampaian informasi publik desa masih dilakukan secara manual sehingga memakan waktu dan kurang transparan.',
+        solution: 'Merancang arsitektur portal web terintegrasi dengan modul informasi publik, profil desa, dan alur layanan administrasi digital yang mudah diakses warga dari ponsel.',
+        impact: 'Mempercepat proses layanan administrasi warga serta meningkatkan transparansi data pembangunan dan informasi desa secara real-time.'
+      }
     },
     {
       id: 2,
       tag: 'Pengembangan Web',
       title: 'Nexa Creative Studio',
       desc: 'Website studio kreatif dengan animasi 3D interaktif dan performa kecepatan akses maksimum.',
-      tech: ['Next.js', 'Three.js', 'WebGL'],
-      url: '#'
+      tech: ['Arsitektur Web', 'Desain Interaktif 3D', 'Performa Tinggi'],
+      url: '#',
+      image: '',
+      theme: 'theme-nexa',
+      caseStudy: {
+        problem: 'Agensi kreatif membutuhkan etalase digital yang menonjolkan visual 3D interaktif tanpa mengorbankan kecepatan muat di perangkat mobile.',
+        solution: 'Merancang sistem antarmuka 3D interaktif dengan optimasi aset dan arsitektur web modern untuk menjaga frame rate tetap stabil di 60 FPS.',
+        impact: 'Meningkatkan durasi kunjungan rata-rata dan konversi permintaan proyek dari klien potensial.'
+      }
     },
     {
       id: 3,
       tag: 'Keamanan & Data',
       title: 'Cyber Shield Dashboard',
       desc: 'Platform pemantauan ancaman keamanan siber secara real-time dengan antarmuka futuristik dan analisis AI.',
-      tech: ['React', 'Tailwind', 'Security'],
-      url: '#'
+      tech: ['Desain Antarmuka', 'Telemetri Real-Time', 'Keamanan Sistem'],
+      url: '#',
+      image: '',
+      theme: 'theme-shield',
+      caseStudy: {
+        problem: 'Tim operasional kesulitan memantau log anomali dan status keamanan jaringan dari berbagai sumber secara cepat dan terpusat.',
+        solution: 'Merancang dashboard telemetri real-time dengan visualisasi metrik yang jelas, filter insiden prioritas, dan ringkasan analisis otomatis.',
+        impact: 'Memangkas waktu deteksi dini insiden serta mempermudah pelaporan status keamanan harian.'
+      }
     }
   ],
   messages: [],
   social: {
     github: 'https://github.com/permana1468',
-    linkedin: 'https://linkedin.com/in/muhamad-aldiansyah',
-    instagram: 'https://instagram.com',
+    linkedin: 'https://www.linkedin.com/in/muhamad-aldiansyah-a3a754219/',
+    instagram: 'https://www.instagram.com/m.a_collection.js?bqrl=MW1hYjdzbXM5OHRmNg==',
+    facebook: 'https://www.facebook.com/share/1dM6bbAskm/',
     twitter: 'https://x.com',
-    whatsapp: 'https://wa.me/6281234567890',
+    whatsapp: 'https://wa.me/628998424476',
     email: 'mailto:muhamadaldiansyah100797@gmail.com'
   }
 };
@@ -112,7 +134,10 @@ export default async function handler(req, res) {
       }
 
       if (sql) {
-        const rows = await sql`SELECT key, value FROM site_settings`;
+        const rows = await sql`
+          SELECT key, value FROM site_settings
+          WHERE key NOT IN ('admin_username', 'admin_password')
+        `;
         if (rows.length > 0) {
           const dbStore = {};
           rows.forEach(r => { dbStore[r.key] = r.value; });
@@ -179,8 +204,9 @@ export default async function handler(req, res) {
         return res.status(401).json({ success: false, error: auth.error });
       }
 
-      if (!section || !data) {
-        return res.status(400).json({ success: false, error: 'Section dan Data wajib diisi.' });
+      const ALLOWED_SECTIONS = new Set(['hero', 'about', 'projects', 'social']);
+      if (!section || !data || !ALLOWED_SECTIONS.has(section)) {
+        return res.status(400).json({ success: false, error: 'Section tidak valid atau data kosong.' });
       }
 
       siteContentStore[section] = data;
@@ -223,13 +249,20 @@ export default async function handler(req, res) {
       }
 
       if (type === 'projects' && id) {
-        siteContentStore.projects = siteContentStore.projects.filter(p => String(p.id) !== String(id));
         if (sql) {
+          const rows = await sql`SELECT value FROM site_settings WHERE key = 'projects'`;
+          const currentProjects = (rows.length > 0 && Array.isArray(rows[0].value))
+            ? rows[0].value
+            : siteContentStore.projects;
+          const updatedProjects = currentProjects.filter(p => String(p.id) !== String(id));
+          siteContentStore.projects = updatedProjects;
           await sql`
             INSERT INTO site_settings (key, value, updated_at)
-            VALUES ('projects', ${JSON.stringify(siteContentStore.projects)}::jsonb, NOW())
+            VALUES ('projects', ${JSON.stringify(updatedProjects)}::jsonb, NOW())
             ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = NOW()
           `;
+        } else {
+          siteContentStore.projects = siteContentStore.projects.filter(p => String(p.id) !== String(id));
         }
         return res.status(200).json({ success: true, message: 'Proyek berhasil dihapus.' });
       }

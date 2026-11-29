@@ -1,6 +1,12 @@
 import { put } from '@vercel/blob';
 import { verifyAdminToken } from './auth.js';
 
+export const config = {
+  api: {
+    bodyParser: false,
+  },
+};
+
 export default async function handler(req, res) {
   // Security Headers & CORS
   res.setHeader('Access-Control-Allow-Origin', '*');
@@ -44,7 +50,8 @@ export default async function handler(req, res) {
       });
     }
 
-    const blob = await put(sanitizedFilename, req, {
+    const fileBody = Buffer.isBuffer(req.body) ? req.body : req;
+    const blob = await put(sanitizedFilename, fileBody, {
       access: 'public',
     });
 

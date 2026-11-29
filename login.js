@@ -46,7 +46,12 @@ document.addEventListener('DOMContentLoaded', () => {
         return;
       }
 
+      const loginBtn = document.getElementById('loginBtn');
       try {
+        if (loginBtn) {
+          loginBtn.disabled = true;
+          loginBtn.textContent = 'MEMVERIFIKASI...';
+        }
         const res = await fetch('/api/auth', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -63,14 +68,11 @@ document.addEventListener('DOMContentLoaded', () => {
         }
       } catch (err) {
         console.error('Login error:', err);
-        // Fallback for offline/local environment
-        const uLower = username.toLowerCase();
-        const activePass = localStorage.getItem('admin_password') || 'admin123';
-        if ((uLower === 'aldyansyah' || uLower === 'admin') && password === activePass) {
-          localStorage.setItem('admin_token', 'local_demo_token_' + Date.now());
-          window.location.href = './admin.html';
-        } else {
-          alert('Username atau password salah.');
+        alert('Gagal terhubung ke server otentikasi. Pastikan server berjalan dan coba lagi.');
+      } finally {
+        if (loginBtn) {
+          loginBtn.disabled = false;
+          loginBtn.textContent = 'LOGIN';
         }
       }
     });
@@ -108,7 +110,13 @@ function showSessionExpiredBanner(message) {
     font-family: 'Plus Jakarta Sans', sans-serif;
     border: 2px solid rgba(255, 255, 255, 0.3);
   `;
-  banner.innerHTML = `<span style="font-size: 1.2rem;">🔒</span> <span>${message}</span>`;
+  const iconSpan = document.createElement('span');
+  iconSpan.style.fontSize = '1.2rem';
+  iconSpan.textContent = '🔒';
+  const textSpan = document.createElement('span');
+  textSpan.textContent = message;
+  banner.appendChild(iconSpan);
+  banner.appendChild(textSpan);
   document.body.appendChild(banner);
 
   setTimeout(() => {

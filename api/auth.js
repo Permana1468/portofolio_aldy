@@ -39,7 +39,9 @@ export function verifyAdminToken(req) {
     .update(`${header}.${payload}`)
     .digest('base64url');
 
-  if (signature !== expectedSignature) {
+  const sigBuf = Buffer.from(signature);
+  const expectedBuf = Buffer.from(expectedSignature);
+  if (sigBuf.length !== expectedBuf.length || !crypto.timingSafeEqual(sigBuf, expectedBuf)) {
     return { valid: false, error: 'Token otentikasi tidak valid atau telah dimodifikasi.' };
   }
 
@@ -54,6 +56,16 @@ export function verifyAdminToken(req) {
   }
 }
 
+async function ensureSettingsTable(sql) {
+  await sql`
+    CREATE TABLE IF NOT EXISTS site_settings (
+      key VARCHAR(50) PRIMARY KEY,
+      value JSONB NOT NULL,
+      updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    )
+  `;
+}
+
 async function getStoredCredentials() {
   let user = inMemoryAdminUser || process.env.ADMIN_USER || 'Aldyansyah';
   let pass = inMemoryAdminPass || process.env.ADMIN_PASS || 'admin123';
@@ -62,6 +74,7 @@ async function getStoredCredentials() {
   if (databaseUrl) {
     try {
       const sql = neon(databaseUrl);
+      await ensureSettingsTable(sql);
       const rows = await sql`SELECT key, value FROM site_settings WHERE key IN ('admin_username', 'admin_password')`;
       rows.forEach(r => {
         if (r.key === 'admin_username' && r.value) {
@@ -88,6 +101,7 @@ async function setStoredPassword(newPassword, newUsername) {
   if (databaseUrl) {
     try {
       const sql = neon(databaseUrl);
+      await ensureSettingsTable(sql);
       if (newPassword) {
         await sql`
           INSERT INTO site_settings (key, value, updated_at)
@@ -156,19 +170,18 @@ export default async function handler(req, res) {
     const storedUser = validUser.trim().toLowerCase();
     const isUserMatch = (
       inputUser === storedUser ||
-      inputUser === 'aldyansyah' ||
-      inputUser === 'admin'
+      (storedUser === 'aldyansyah' && inputUser === 'admin')
     );
 
     const isPassMatch = (password === validPass);
 
     if (isUserMatch && isPassMatch) {
-      const token = generateToken(username || validUser);
+      const token = generateToken(validUser);
       return res.status(200).json({
         success: true,
         message: 'Login berhasil',
         token,
-        user: { name: 'Aldyansyah', role: 'Administrator' }
+        user: { name: validUser, role: 'Administrator' }
       });
     }
 

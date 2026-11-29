@@ -26,33 +26,58 @@ console.log(
 );
 
 const TOTAL_FRAMES = 240;
-const BATCH_CONCURRENCY = 20; // Concurrent fetch workers for lightning fast preloading
+const PRIORITY_FRAMES = 15;
+const BATCH_CONCURRENCY = 6; // Balanced concurrency so background decode never blocks 60fps scroll
 
 const canvas = document.getElementById('animationCanvas');
-const ctx = canvas.getContext('2d', { alpha: false });
+const ctx = canvas ? canvas.getContext('2d', { alpha: false }) : null;
 const loadingOverlay = document.getElementById('loading');
 const loadPercentageEl = document.getElementById('loadPercentage');
 const loaderProgressBarEl = document.getElementById('loaderProgressBar');
 
 const frames = new Array(TOTAL_FRAMES);
 let loadedCount = 0;
+let isOverlayHidden = false;
+let isLoopRunning = false;
 let currentFrameFloat = 0;
 let targetFrame = 0;
 let lastRenderedFrame = -1;
+let cachedMaxScroll = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
+
+function updateMaxScroll() {
+  cachedMaxScroll = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
+  calculateTargetFrame();
+}
 
 // Responsive Canvas Sizing
 function resizeCanvas() {
+  if (!canvas) return;
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
   canvas.width = window.innerWidth * dpr;
   canvas.height = window.innerHeight * dpr;
+  updateMaxScroll();
 
   if (lastRenderedFrame >= 0) {
     renderFrame(lastRenderedFrame);
   }
 }
 
-window.addEventListener('resize', resizeCanvas, { passive: true });
+let resizeTimer = null;
+function handleResize() {
+  clearTimeout(resizeTimer);
+  resizeTimer = setTimeout(() => {
+    resizeCanvas();
+    updateCarouselPosition();
+  }, 100);
+}
+
+window.addEventListener('resize', handleResize, { passive: true });
 window.addEventListener('orientationchange', resizeCanvas, { passive: true });
+
+if (typeof ResizeObserver !== 'undefined') {
+  const bodyObserver = new ResizeObserver(updateMaxScroll);
+  bodyObserver.observe(document.body);
+}
 
 // Initialize Lenis smooth scroll
 const lenis = new Lenis({
@@ -61,12 +86,6 @@ const lenis = new Lenis({
   smoothWheel: true,
   syncTouch: true,
 });
-
-function raf(time) {
-  lenis.raf(time);
-  requestAnimationFrame(raf);
-}
-requestAnimationFrame(raf);
 
 // Smooth scroll to anchor links
 document.querySelectorAll('a[href^="#"]').forEach((anchor) => {
@@ -81,28 +100,28 @@ document.querySelectorAll('a[href^="#"]').forEach((anchor) => {
   });
 });
 
-// Update active navigation link on scroll (Desktop & Mobile Dock)
-const sections = document.querySelectorAll('section');
+// Update active navigation link using IntersectionObserver (zero layout reflow on scroll)
+const sections = document.querySelectorAll('section[id]');
 const allNavLinks = document.querySelectorAll('.nav-link, .mobile-bottom-link');
 
-function updateActiveNav() {
-  let currentSectionId = 'home';
-  const scrollPosition = window.scrollY + 200;
-
-  sections.forEach((section) => {
-    const sectionTop = section.offsetTop;
-    const sectionHeight = section.offsetHeight;
-    if (scrollPosition >= sectionTop && scrollPosition < sectionTop + sectionHeight) {
-      currentSectionId = section.getAttribute('id');
-    }
-  });
-
+function setActiveNav(sectionId) {
   allNavLinks.forEach((link) => {
-    link.classList.remove('active');
-    if (link.getAttribute('href') === `#${currentSectionId}`) {
-      link.classList.add('active');
-    }
+    link.classList.toggle('active', link.getAttribute('href') === `#${sectionId}`);
   });
+}
+
+if (sections.length > 0) {
+  const navObserver = new IntersectionObserver(
+    (entries) => {
+      entries.forEach((entry) => {
+        if (entry.isIntersecting) {
+          setActiveNav(entry.target.id);
+        }
+      });
+    },
+    { rootMargin: '-35% 0px -55% 0px', threshold: 0 }
+  );
+  sections.forEach((sec) => navObserver.observe(sec));
 }
 
 // Generate frame image path
@@ -115,11 +134,11 @@ function getFramePath(index) {
 function loadFrame(index) {
   return new Promise((resolve) => {
     const img = new Image();
+    img.decoding = 'async';
     img.src = getFramePath(index);
     img.onload = async () => {
       try {
-        const bitmap = await createImageBitmap(img);
-        frames[index] = bitmap;
+        frames[index] = await createImageBitmap(img);
       } catch {
         frames[index] = img;
       }
@@ -134,11 +153,12 @@ function loadFrame(index) {
   });
 }
 
-// Progress Bar & Percentage Counter Update
+// Progress Bar & Percentage Counter Update (only while overlay is visible)
 function onFrameLoaded() {
   loadedCount++;
-  const percent = Math.min(100, Math.floor((loadedCount / TOTAL_FRAMES) * 100));
-  
+  if (isOverlayHidden) return;
+  const percent = Math.min(100, Math.floor((loadedCount / PRIORITY_FRAMES) * 100));
+
   if (loadPercentageEl) {
     loadPercentageEl.textContent = percent;
   }
@@ -147,11 +167,8 @@ function onFrameLoaded() {
   }
 }
 
-const PRIORITY_FRAMES = 15;
-
-// Instant initial launch preloader (Priority frames 0-15 load in <0.3s)
+// Instant initial launch preloader (Priority frames 0-15 load fast)
 async function preloadFrames() {
-  // Phase 1: Load priority initial frames for instant launch
   const priorityPromises = [];
   for (let i = 0; i < PRIORITY_FRAMES; i++) {
     priorityPromises.push(loadFrame(i));
@@ -161,58 +178,62 @@ async function preloadFrames() {
   // Set initial canvas resolution
   resizeCanvas();
   renderFrame(0);
+  lastRenderedFrame = 0;
 
-  // Instant launch (<0.3s)
   if (loadPercentageEl) loadPercentageEl.textContent = '100';
   if (loaderProgressBarEl) loaderProgressBarEl.style.width = '100%';
 
   setTimeout(() => {
+    isOverlayHidden = true;
     if (loadingOverlay) {
       loadingOverlay.classList.add('hidden');
     }
-    renderLoop();
+    startMainLoop();
   }, 100);
 
-  // Phase 2: Stream remaining 225 frames silently in background
-  const queue = Array.from({ length: TOTAL_FRAMES - PRIORITY_FRAMES }, (_, i) => i + PRIORITY_FRAMES);
+  // Phase 2: Stream remaining 225 frames silently in background using O(1) index pointer
+  let nextIndex = PRIORITY_FRAMES;
   const workers = Array.from({ length: BATCH_CONCURRENCY }, async () => {
-    while (queue.length > 0) {
-      const index = queue.shift();
-      if (index !== undefined) {
-        await loadFrame(index);
-      }
+    while (nextIndex < TOTAL_FRAMES) {
+      const idx = nextIndex++;
+      await loadFrame(idx);
     }
   });
 
   await Promise.all(workers);
 }
 
-// Calculate target frame from scroll
-function calculateTargetFrame() {
-  const scrollTop = window.scrollY || window.pageYOffset || document.documentElement.scrollTop || 0;
-  const maxScroll = document.documentElement.scrollHeight - window.innerHeight;
+const darkOverlayEl = document.querySelector('.dark-overlay');
+let lastDimValue = -1;
 
-  if (maxScroll > 0) {
-    const scrollFraction = Math.max(0, Math.min(1, scrollTop / maxScroll));
+// Calculate target frame & dynamic background dim from scroll using cached maxScroll
+function calculateTargetFrame() {
+  const scrollTop = window.scrollY || window.pageYOffset || 0;
+  let scrollFraction = 0;
+  if (cachedMaxScroll > 0) {
+    scrollFraction = Math.max(0, Math.min(1, scrollTop / cachedMaxScroll));
     targetFrame = scrollFraction * (TOTAL_FRAMES - 1);
   } else {
     targetFrame = 0;
   }
+
+  // Progressively dim background canvas/photo from 0.25 (Hero) to 0.90 (Projects/News/Contact)
+  if (darkOverlayEl) {
+    const dim = Math.min(0.90, 0.25 + Math.min(1, scrollFraction * 2.8) * 0.65);
+    if (Math.abs(dim - lastDimValue) > 0.015) {
+      lastDimValue = dim;
+      darkOverlayEl.style.setProperty('--scroll-dim', dim.toFixed(2));
+    }
+  }
 }
 
 // Scroll Listeners
-window.addEventListener('scroll', () => {
-  calculateTargetFrame();
-  updateActiveNav();
-}, { passive: true });
-
-lenis.on('scroll', () => {
-  calculateTargetFrame();
-  updateActiveNav();
-});
+window.addEventListener('scroll', calculateTargetFrame, { passive: true });
+lenis.on('scroll', calculateTargetFrame);
 
 // Fullscreen Cover Mode Image Drawing
 function drawImageCover(img, targetWidth, targetHeight) {
+  if (!ctx) return;
   const imgWidth = img.width || 1920;
   const imgHeight = img.height || 1080;
   const imgRatio = imgWidth / imgHeight;
@@ -236,6 +257,7 @@ function drawImageCover(img, targetWidth, targetHeight) {
 }
 
 function renderFrame(index) {
+  if (!ctx || !canvas) return;
   const frame = frames[index];
   if (frame) {
     ctx.fillStyle = '#030305';
@@ -244,25 +266,46 @@ function renderFrame(index) {
   }
 }
 
-// High performance render loop with smooth lerp interpolation
-function renderLoop() {
-  calculateTargetFrame();
-
-  const delta = targetFrame - currentFrameFloat;
-  currentFrameFloat += delta * 0.16; // Lightning smooth lerp factor
-
-  const frameToRender = Math.min(
-    TOTAL_FRAMES - 1,
-    Math.max(0, Math.round(currentFrameFloat))
-  );
-
-  if (frameToRender !== lastRenderedFrame) {
-    renderFrame(frameToRender);
-    lastRenderedFrame = frameToRender;
+// Unified high-performance RAF loop (Lenis + Canvas interpolation)
+function mainLoop(time) {
+  if (document.hidden) {
+    isLoopRunning = false;
+    return;
   }
 
-  requestAnimationFrame(renderLoop);
+  lenis.raf(time);
+
+  const delta = targetFrame - currentFrameFloat;
+  if (Math.abs(delta) > 0.01) {
+    currentFrameFloat += delta * 0.16;
+    const frameToRender = Math.min(
+      TOTAL_FRAMES - 1,
+      Math.max(0, Math.round(currentFrameFloat))
+    );
+
+    if (frameToRender !== lastRenderedFrame && frames[frameToRender]) {
+      renderFrame(frameToRender);
+      lastRenderedFrame = frameToRender;
+    }
+  }
+
+  requestAnimationFrame(mainLoop);
 }
+
+function startMainLoop() {
+  if (isLoopRunning) return;
+  isLoopRunning = true;
+  requestAnimationFrame(mainLoop);
+}
+
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) {
+    stopProjectsAutoplay();
+  } else {
+    if (isOverlayHidden) startMainLoop();
+    startProjectsAutoplay();
+  }
+});
 
 // Start Preloading
 preloadFrames();
@@ -442,22 +485,9 @@ if (statsGridEl) {
 }
 
 // ==========================================================================
-// Vercel Postgres & Vercel Blob Integration (News & Image Upload)
+// Vercel Postgres News Integration
 // ==========================================================================
 const newsGrid = document.getElementById('newsGrid');
-const newsModal = document.getElementById('newsModal');
-const openNewsModalBtn = document.getElementById('openNewsModalBtn');
-const closeNewsModalBtn = document.getElementById('closeNewsModalBtn');
-const cancelNewsBtn = document.getElementById('cancelNewsBtn');
-const addNewsForm = document.getElementById('addNewsForm');
-const newsImageFileInput = document.getElementById('newsImageFile');
-const uploadPlaceholder = document.getElementById('uploadPlaceholder');
-const previewContainer = document.getElementById('previewContainer');
-const imagePreview = document.getElementById('imagePreview');
-const submitBtnText = document.getElementById('submitBtnText');
-const submitNewsBtn = document.getElementById('submitNewsBtn');
-
-let selectedFile = null;
 
 // Render News Items to DOM (XSS Safe & Clickable)
 function renderNewsCards(articles) {
@@ -472,7 +502,7 @@ function renderNewsCards(articles) {
   }
 
   newsGrid.innerHTML = articles.map(item => `
-    <a href="./berita.html?id=${item.id}" class="news-card-link">
+    <a href="./berita.html?id=${encodeURIComponent(item.id)}" class="news-card-link">
       <article class="news-card">
         <div class="news-card-img-wrapper">
           <img src="${escapeHTML(item.image_url || item.imageUrl)}" alt="${escapeHTML(item.title)}" class="news-card-img" loading="lazy">
@@ -505,117 +535,6 @@ async function loadNews() {
   }
 }
 
-// Modal Toggle Handlers
-if (openNewsModalBtn) {
-  openNewsModalBtn.addEventListener('click', () => {
-    const token = localStorage.getItem('admin_token');
-    if (!token) {
-      if (confirm('Menambah berita memerlukan otentikasi Admin. Ingin menuju ke halaman Login Admin?')) {
-        window.location.href = './login.html';
-      }
-      return;
-    }
-    if (newsModal) newsModal.classList.remove('hidden');
-  });
-}
-
-function closeModal() {
-  if (newsModal) newsModal.classList.add('hidden');
-  if (addNewsForm) addNewsForm.reset();
-  if (previewContainer) previewContainer.classList.add('hidden');
-  if (uploadPlaceholder) uploadPlaceholder.classList.remove('hidden');
-  selectedFile = null;
-}
-
-if (closeNewsModalBtn) closeNewsModalBtn.addEventListener('click', closeModal);
-if (cancelNewsBtn) cancelNewsBtn.addEventListener('click', closeModal);
-
-// File Selection & Preview
-if (newsImageFileInput) {
-  newsImageFileInput.addEventListener('change', (e) => {
-    const file = e.target.files[0];
-    if (file) {
-      selectedFile = file;
-      const reader = new FileReader();
-      reader.onload = (evt) => {
-        imagePreview.src = evt.target.result;
-        uploadPlaceholder.classList.add('hidden');
-        previewContainer.classList.remove('hidden');
-      };
-      reader.readAsDataURL(file);
-    }
-  });
-}
-
-// Submit Form (Upload to Vercel Blob -> Save to Database)
-if (addNewsForm) {
-  addNewsForm.addEventListener('submit', async (e) => {
-    e.preventDefault();
-    const token = localStorage.getItem('admin_token');
-    if (!token) {
-      alert('Sesi admin berakhir. Silakan login sebagai admin terlebih dahulu.');
-      window.location.href = './login.html';
-      return;
-    }
-
-    if (!selectedFile) {
-      alert('Pilih foto terlebih dahulu untuk di-upload.');
-      return;
-    }
-
-    const title = document.getElementById('newsTitle').value.trim();
-    const category = document.getElementById('newsCategory').value;
-    const content = document.getElementById('newsContent').value.trim();
-
-    try {
-      submitNewsBtn.disabled = true;
-      submitBtnText.textContent = 'Mengunggah Foto ke Vercel Blob...';
-
-      // 1. Upload photo to Vercel Blob API with Auth Token
-      const uploadRes = await fetch(`/api/upload?filename=${encodeURIComponent(selectedFile.name)}`, {
-        method: 'POST',
-        headers: {
-          'Authorization': `Bearer ${token}`
-        },
-        body: selectedFile
-      });
-
-      const uploadData = await uploadRes.json();
-      if (!uploadRes.ok || !uploadData.url) {
-        throw new Error(uploadData.error || 'Upload foto gagal');
-      }
-
-      const imageUrl = uploadData.url;
-      submitBtnText.textContent = 'Menyimpan Berita ke Database...';
-
-      // 2. Save news item to API/Database with Auth Token
-      const newsRes = await fetch('/api/berita', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${token}`
-        },
-        body: JSON.stringify({ title, category, content, imageUrl })
-      });
-
-      const newsData = await newsRes.json();
-      if (!newsRes.ok || !newsData.success) {
-        throw new Error(newsData.error || 'Gagal menyimpan artikel');
-      }
-
-      alert('Berhasil! Foto terunggah ke Vercel Blob dan berita tersimpan.');
-      closeModal();
-      loadNews();
-    } catch (error) {
-      console.error('Error submit news:', error);
-      alert('Terjadi kesalahan: ' + error.message);
-    } finally {
-      submitNewsBtn.disabled = false;
-      submitBtnText.textContent = 'Simpan Berita & Foto';
-    }
-  });
-}
-
 // Contact Form Handler (Saves to Admin Dashboard & Database)
 const contactForm = document.getElementById('contactForm');
 if (contactForm) {
@@ -624,8 +543,10 @@ if (contactForm) {
     const name = document.getElementById('name').value.trim();
     const email = document.getElementById('email').value.trim();
     const message = document.getElementById('message').value.trim();
+    const submitBtn = contactForm.querySelector('.btn-submit');
 
     try {
+      if (submitBtn) submitBtn.disabled = true;
       const res = await fetch('/api/content', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -634,29 +555,37 @@ if (contactForm) {
         })
       });
       const data = await res.json();
-      if (data.success) {
+      if (res.ok && data.success) {
         alert('Pesan Anda telah berhasil terkirim dan disimpan! Terima kasih.');
         contactForm.reset();
       } else {
-        alert(data.error || 'Gagal mengirim pesan.');
+        alert(data.error || 'Gagal mengirim pesan. Silakan coba lagi.');
       }
     } catch (err) {
-      alert('Pesan Anda telah dikirim! Terima kasih.');
-      contactForm.reset();
+      console.error('Contact form error:', err);
+      alert('Gagal terhubung ke server. Pastikan koneksi internet Anda stabil dan coba lagi.');
+    } finally {
+      if (submitBtn) submitBtn.disabled = false;
     }
   });
 }
 
+// Anti-spam protected email (assembled dynamically, never exposed as raw text in HTML)
+let activeContactEmail = ['muhamadaldiansyah100797', 'gmail.com'].join('@');
+
 // Apply social media links dynamically to landing page icons
 function applySocialLinks(social) {
   if (!social) return;
+  if (social.email) {
+    activeContactEmail = social.email.replace(/^mailto:/i, '').trim() || activeContactEmail;
+  }
   const mappings = {
     github: social.github,
     linkedin: social.linkedin,
     instagram: social.instagram,
+    facebook: social.facebook,
     twitter: social.twitter,
     whatsapp: social.whatsapp ? (social.whatsapp.startsWith('http') ? social.whatsapp : `https://wa.me/${social.whatsapp.replace(/[^0-9]/g, '')}`) : null,
-    email: social.email ? (social.email.startsWith('mailto:') ? social.email : `mailto:${social.email}`) : null,
   };
 
   Object.entries(mappings).forEach(([key, url]) => {
@@ -665,6 +594,81 @@ function applySocialLinks(social) {
     targets.forEach((el) => {
       el.href = url;
     });
+  });
+}
+
+// Click-to-Copy Email (Anti-Spam Scraping)
+function handleCopyEmail(e) {
+  if (e) e.preventDefault();
+  const copyTextEl = document.getElementById('copyEmailText');
+  const contactSection = document.getElementById('contact');
+
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(activeContactEmail).then(() => {
+      if (copyTextEl) {
+        copyTextEl.textContent = `Tersalin: ${activeContactEmail}`;
+        setTimeout(() => {
+          copyTextEl.textContent = 'Klik untuk menyalin email';
+        }, 3500);
+      } else {
+        alert(`Alamat email disalin ke clipboard:\n${activeContactEmail}`);
+      }
+    }).catch(() => {
+      if (contactSection) lenis.scrollTo(contactSection, { offset: -60, duration: 1.2 });
+    });
+  } else if (contactSection) {
+    lenis.scrollTo(contactSection, { offset: -60, duration: 1.2 });
+  }
+}
+
+const copyEmailBtn = document.getElementById('copyEmailBtn');
+if (copyEmailBtn) copyEmailBtn.addEventListener('click', handleCopyEmail);
+document.querySelectorAll('.copy-email-trigger').forEach((el) => {
+  el.addEventListener('click', handleCopyEmail);
+});
+
+// Download / Print CV (PDF) Handler
+const downloadCvBtn = document.getElementById('downloadCvBtn');
+if (downloadCvBtn) {
+  downloadCvBtn.addEventListener('click', () => {
+    const cvWin = window.open('', '_blank', 'width=850,height=1000');
+    if (!cvWin) {
+      alert('Pop-up diblokir browser. Izinkan pop-up untuk mengunduh/mencetak CV (PDF).');
+      return;
+    }
+    const cvHtml = `<!DOCTYPE html><html lang="id"><head><meta charset="UTF-8"><title>CV - Muhamad Aldiansyah</title>
+    <style>
+      body{font-family:'Segoe UI',Arial,sans-serif;color:#1e293b;margin:0;padding:40px;line-height:1.55;max-width:800px;margin:auto;}
+      h1{margin:0;font-size:26px;color:#0f172a;} .role{color:#ff5500;font-weight:700;font-size:15px;margin:4px 0 12px;}
+      .meta{font-size:13px;color:#475569;border-bottom:2px solid #e2e8f0;padding-bottom:14px;margin-bottom:20px;}
+      h2{font-size:15px;text-transform:uppercase;letter-spacing:0.8px;color:#0f172a;border-left:4px solid #ff5500;padding-left:10px;margin:22px 0 10px;}
+      p,li{font-size:13.5px;color:#334155;} ul{padding-left:18px;margin:6px 0;}
+      .tags{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px;}
+      .tag{background:#f1f5f9;border:1px solid #cbd5e1;padding:4px 10px;border-radius:6px;font-size:12px;font-weight:600;}
+      @media print{body{padding:20px;}}
+    </style></head><body>
+      <h1>Muhamad Aldiansyah</h1>
+      <div class="role">Digital System Architect &amp; Solution Creator</div>
+      <div class="meta">Indonesia &bull; Email: ${escapeHTML(activeContactEmail)} &bull; muhamadaldiansyah.my.id</div>
+      <h2>Ringkasan Profil</h2>
+      <p>Digital System Architect &amp; Solution Creator yang berperan aktif di bidang Administrasi Perencanaan Desa Cimanggu I dengan pengalaman lebih dari 4 tahun dalam tata kelola perencanaan, pemetaan alur data, desain antarmuka (UI/UX), dan perancangan sistem digital terintegrasi.</p>
+      <h2>Pengalaman &amp; Karya Utama</h2>
+      <ul>
+        <li><strong>Portal Resmi Desa Cimanggu I (SISTEM DIGITALISASI DESA)</strong> — Merancang arsitektur portal informasi publik serta layanan administrasi masyarakat berbasis web yang terstruktur.</li>
+        <li><strong>Nexa Creative Studio</strong> — Perancangan produk digital interaktif dengan fokus performa tinggi dan pengalaman visual modern.</li>
+        <li><strong>Cyber Shield Dashboard</strong> — Desain antarmuka pemantauan telemetri keamanan sistem secara real-time.</li>
+      </ul>
+      <h2>Keahlian &amp; Spesialisasi</h2>
+      <div class="tags">
+        <span class="tag">Perencanaan &amp; Tata Kelola</span><span class="tag">Arsitektur Sistem Digital</span><span class="tag">Desain UI/UX</span>
+        <span class="tag">Digitalisasi Data &amp; Administrasi</span><span class="tag">Rapid Web Prototyping</span><span class="tag">Otomasi Alur Kerja</span>
+        <span class="tag">Desain Grafis &amp; Visual</span>
+      </div>
+      <script>window.onload=function(){setTimeout(function(){window.print();},250);};<\/script>
+    </body></html>`;
+    cvWin.document.open();
+    cvWin.document.write(cvHtml);
+    cvWin.document.close();
   });
 }
 
@@ -785,10 +789,6 @@ function initProjectsCarousel() {
     };
   }
 
-  window.addEventListener('resize', () => {
-    updateCarouselPosition();
-  });
-
   if (container) {
     container.addEventListener('mouseenter', () => {
       stopProjectsAutoplay();
@@ -825,10 +825,156 @@ function initProjectsCarousel() {
   startProjectsAutoplay();
 }
 
+// Projects Store & Case Study Modal Logic
+let loadedProjectsData = [
+  {
+    id: 1,
+    tag: 'SISTEM DIGITALISASI DESA (SDD)',
+    title: 'Portal Resmi Desa Cimanggu I',
+    desc: 'Website portal resmi Desa Cimanggu I yang memadukan sistem digitalisasi administrasi desa, transparansi informasi publik, serta integrasi layanan masyarakat yang responsif dan mudah diakses.',
+    tech: ['Digitalisasi Desa', 'Arsitektur Web', 'Desain UI/UX & Integrasi Sistem'],
+    url: 'https://www.desacimanggusatu.web.id',
+    theme: 'theme-desa',
+    caseStudy: {
+      problem: 'Pelayanan administrasi surat-menyurat dan penyampaian informasi publik desa masih dilakukan secara manual sehingga memakan waktu dan kurang transparan.',
+      solution: 'Merancang arsitektur portal web terintegrasi dengan modul informasi publik, profil desa, dan alur layanan administrasi digital yang mudah diakses warga dari ponsel.',
+      impact: 'Mempercepat proses layanan administrasi warga serta meningkatkan transparansi data pembangunan dan informasi desa secara real-time.'
+    }
+  },
+  {
+    id: 2,
+    tag: 'Pengembangan Web',
+    title: 'Nexa Creative Studio',
+    desc: 'Website studio kreatif dengan animasi 3D interaktif dan performa kecepatan akses maksimum.',
+    tech: ['Arsitektur Web', 'Desain Interaktif 3D', 'Performa Tinggi'],
+    url: '#',
+    theme: 'theme-nexa',
+    caseStudy: {
+      problem: 'Agensi kreatif membutuhkan etalase digital yang menonjolkan visual 3D interaktif tanpa mengorbankan kecepatan muat di perangkat mobile.',
+      solution: 'Merancang sistem antarmuka 3D interaktif dengan optimasi aset dan arsitektur web modern untuk menjaga frame rate tetap stabil di 60 FPS.',
+      impact: 'Meningkatkan durasi kunjungan rata-rata dan konversi permintaan proyek dari klien potensial.'
+    }
+  },
+  {
+    id: 3,
+    tag: 'Keamanan & Data',
+    title: 'Cyber Shield Dashboard',
+    desc: 'Platform pemantauan ancaman keamanan siber secara real-time dengan antarmuka futuristik dan analisis AI.',
+    tech: ['Desain Antarmuka', 'Telemetri Real-Time', 'Keamanan Sistem'],
+    url: '#',
+    theme: 'theme-shield',
+    caseStudy: {
+      problem: 'Tim operasional kesulitan memantau log anomali dan status keamanan jaringan dari berbagai sumber secara cepat dan terpusat.',
+      solution: 'Merancang dashboard telemetri real-time dengan visualisasi metrik yang jelas, filter insiden prioritas, dan ringkasan analisis otomatis.',
+      impact: 'Memangkas waktu deteksi dini insiden serta mempermudah pelaporan status keamanan harian.'
+    }
+  }
+];
+
+function buildProjectMockupHTML(p, idx) {
+  if (p.image) {
+    return `
+      <div class="project-mockup has-image">
+        <img src="${escapeHTML(p.image)}" alt="Preview ${escapeHTML(p.title)}" loading="lazy">
+      </div>
+    `;
+  }
+  const themes = ['theme-desa', 'theme-nexa', 'theme-shield'];
+  const themeClass = p.theme || themes[idx % themes.length];
+  let hostLabel = 'portfolio.app';
+  if (p.url && p.url !== '#') {
+    try {
+      hostLabel = new URL(p.url).hostname.replace(/^www\./, '');
+    } catch {
+      hostLabel = p.url;
+    }
+  }
+  return `
+    <div class="project-mockup ${escapeHTML(themeClass)}">
+      <div class="mockup-topbar">
+        <span class="dot red"></span><span class="dot yellow"></span><span class="dot green"></span>
+        <span class="mockup-url">${escapeHTML(hostLabel)}</span>
+      </div>
+      <div class="mockup-body">
+        <div class="mockup-badge">${escapeHTML((p.tag || 'PROYEK').toUpperCase())}</div>
+        <div class="mockup-headline">${escapeHTML(p.title)}</div>
+        <div class="mockup-bars"><span></span><span></span></div>
+      </div>
+    </div>
+  `;
+}
+
+function openCaseStudyModal(idx) {
+  const project = loadedProjectsData[idx];
+  const modal = document.getElementById('caseStudyModal');
+  if (!project || !modal) return;
+
+  const cs = project.caseStudy || {};
+  document.getElementById('caseModalTag').textContent = project.tag || 'Proyek';
+  document.getElementById('caseModalTitle').textContent = project.title || 'Detail Proyek';
+  document.getElementById('caseModalVisual').innerHTML = buildProjectMockupHTML(project, idx);
+  document.getElementById('caseModalProblem').textContent = cs.problem || project.desc || 'Kebutuhan digitalisasi proses dan peningkatan pengalaman pengguna yang lebih terstruktur.';
+  document.getElementById('caseModalSolution').textContent = cs.solution || 'Merancang arsitektur antarmuka modern, responsif, dan terintegrasi dengan alur data yang efisien.';
+  document.getElementById('caseModalImpact').textContent = cs.impact || 'Meningkatkan efisiensi operasional, keterbacaan informasi, dan kemudahan akses pengguna.';
+
+  const techList = Array.isArray(project.tech) ? project.tech : (project.tech ? [project.tech] : []);
+  document.getElementById('caseModalTech').innerHTML = techList.map(t => `<span>${escapeHTML(t)}</span>`).join('');
+
+  const visitLink = document.getElementById('caseModalVisitLink');
+  if (visitLink) {
+    if (project.url && project.url !== '#') {
+      visitLink.href = project.url;
+      visitLink.classList.remove('hidden');
+    } else {
+      visitLink.classList.add('hidden');
+    }
+  }
+
+  modal.classList.remove('hidden');
+  stopProjectsAutoplay();
+}
+
+function closeCaseStudyModal() {
+  const modal = document.getElementById('caseStudyModal');
+  if (modal) modal.classList.add('hidden');
+  startProjectsAutoplay();
+}
+
+const caseModalEl = document.getElementById('caseStudyModal');
+const closeCaseModalBtn = document.getElementById('closeCaseModalBtn');
+const caseModalCloseSecondary = document.getElementById('caseModalCloseSecondary');
+if (closeCaseModalBtn) closeCaseModalBtn.addEventListener('click', closeCaseStudyModal);
+if (caseModalCloseSecondary) caseModalCloseSecondary.addEventListener('click', closeCaseStudyModal);
+if (caseModalEl) {
+  caseModalEl.addEventListener('click', (e) => {
+    if (e.target === caseModalEl) closeCaseStudyModal();
+  });
+}
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && caseModalEl && !caseModalEl.classList.contains('hidden')) {
+    closeCaseStudyModal();
+  }
+});
+
+// Bind delegation for Case Study buttons on static or dynamic cards
+const projectsTrackEl = document.getElementById('projectsCarouselTrack');
+if (projectsTrackEl) {
+  projectsTrackEl.addEventListener('click', (e) => {
+    const caseBtn = e.target.closest('.project-case-btn');
+    if (caseBtn) {
+      e.stopPropagation();
+      const idx = parseInt(caseBtn.getAttribute('data-case-idx'), 10);
+      if (!Number.isNaN(idx)) openCaseStudyModal(idx);
+    }
+  });
+}
+
 // Render Projects Cards dynamically if updated from Admin Panel
 function renderProjectsCards(projects) {
   const track = document.getElementById('projectsCarouselTrack') || document.querySelector('.projects-grid');
   if (!track || !Array.isArray(projects) || projects.length === 0) return;
+
+  loadedProjectsData = projects;
 
   track.innerHTML = projects.map((p, idx) => {
     const isFeatured = idx === 0 || (p.url && p.url.includes('desacimanggusatu'));
@@ -836,7 +982,8 @@ function renderProjectsCards(projects) {
     const hasUrl = p.url && p.url !== '#';
 
     return `
-      <div class="glass-card project-card ${isFeatured ? 'featured-card' : ''}">
+      <div class="glass-card project-card ${isFeatured ? 'featured-card' : ''}" data-project-idx="${idx}">
+        ${buildProjectMockupHTML(p, idx)}
         <div class="project-header">
           <span class="project-tag">${escapeHTML(p.tag || 'Proyek')}</span>
           ${hasUrl ? `
@@ -863,15 +1010,21 @@ function renderProjectsCards(projects) {
           <div class="project-tech">
             ${techSpans}
           </div>
-          ${hasUrl ? `
-            <a href="${escapeHTML(p.url)}" target="_blank" rel="noopener noreferrer" class="project-visit-btn">
-              <span>Kunjungi Website</span>
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
-                <line x1="5" y1="12" x2="19" y2="12"></line>
-                <polyline points="12 5 19 12 12 19"></polyline>
-              </svg>
-            </a>
-          ` : ''}
+          <div class="project-actions-row">
+            <button type="button" class="project-case-btn" data-case-idx="${idx}">
+              <i class="fas fa-book-open"></i>
+              <span>Studi Kasus</span>
+            </button>
+            ${hasUrl ? `
+              <a href="${escapeHTML(p.url)}" target="_blank" rel="noopener noreferrer" class="project-visit-btn">
+                <span>Kunjungi</span>
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                  <line x1="5" y1="12" x2="19" y2="12"></line>
+                  <polyline points="12 5 19 12 12 19"></polyline>
+                </svg>
+              </a>
+            ` : ''}
+          </div>
         </div>
       </div>
     `;

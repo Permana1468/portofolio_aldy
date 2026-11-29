@@ -54,10 +54,23 @@ function getAuthHeaders() {
   };
 }
 
+// Check if JWT token is expired client-side
+function isTokenExpired(token) {
+  try {
+    const parts = token.split('.');
+    if (parts.length !== 3) return true;
+    const payload = JSON.parse(atob(parts[1].replace(/-/g, '+').replace(/_/g, '/')));
+    return payload.exp && payload.exp < Date.now();
+  } catch {
+    return true;
+  }
+}
+
 // Auth Token Management
 function checkAuth() {
   const token = getAuthToken();
-  if (!token) {
+  if (!token || isTokenExpired(token)) {
+    localStorage.removeItem('admin_token');
     window.location.href = './login.html';
   } else {
     loadAdminData();
@@ -73,13 +86,7 @@ if (logoutBtn) {
   });
 }
 
-// System Notification Bell Handler
 const notifBellBtn = document.getElementById('notifBellBtn');
-if (notifBellBtn) {
-  notifBellBtn.addEventListener('click', () => {
-    alert('🔔 Notifikasi Sistem: Seluruh infrastruktur (Postgres DB, Vercel Blob, Token Security) 100% Online & Aktif.');
-  });
-}
 
 // Sidebar Tab Switcher
 const bannerTitleEl = document.getElementById('topBannerTitle');
@@ -333,6 +340,10 @@ function openAdminProjectModal(projectToEdit = null) {
   const descInput = document.getElementById('adminProjectDesc');
   const techInput = document.getElementById('adminProjectTech');
   const urlInput = document.getElementById('adminProjectUrl');
+  const imageInput = document.getElementById('adminProjectImage');
+  const problemInput = document.getElementById('adminProjectProblem');
+  const solutionInput = document.getElementById('adminProjectSolution');
+  const impactInput = document.getElementById('adminProjectImpact');
 
   if (projectToEdit) {
     if (modalTitle) modalTitle.textContent = `Edit Proyek: ${projectToEdit.title}`;
@@ -342,6 +353,10 @@ function openAdminProjectModal(projectToEdit = null) {
     if (descInput) descInput.value = projectToEdit.desc || '';
     if (techInput) techInput.value = Array.isArray(projectToEdit.tech) ? projectToEdit.tech.join(', ') : (projectToEdit.tech || '');
     if (urlInput) urlInput.value = projectToEdit.url || '';
+    if (imageInput) imageInput.value = projectToEdit.image || '';
+    if (problemInput) problemInput.value = projectToEdit.caseStudy?.problem || '';
+    if (solutionInput) solutionInput.value = projectToEdit.caseStudy?.solution || '';
+    if (impactInput) impactInput.value = projectToEdit.caseStudy?.impact || '';
   } else {
     if (modalTitle) modalTitle.textContent = 'Tambah Proyek Baru';
     if (idInput) idInput.value = '';
@@ -380,8 +395,13 @@ if (adminAddProjectForm) {
     const desc = document.getElementById('adminProjectDesc').value.trim();
     const techRaw = document.getElementById('adminProjectTech').value.trim();
     const url = document.getElementById('adminProjectUrl').value.trim();
+    const image = document.getElementById('adminProjectImage')?.value.trim() || '';
+    const problem = document.getElementById('adminProjectProblem')?.value.trim() || '';
+    const solution = document.getElementById('adminProjectSolution')?.value.trim() || '';
+    const impact = document.getElementById('adminProjectImpact')?.value.trim() || '';
 
     const techArray = techRaw ? techRaw.split(',').map(s => s.trim()).filter(Boolean) : [];
+    const caseStudy = (problem || solution || impact) ? { problem, solution, impact } : undefined;
 
     let updatedList = [...cachedProjectsList];
 
@@ -389,7 +409,7 @@ if (adminAddProjectForm) {
       // Edit existing project item
       updatedList = updatedList.map(p => {
         if (String(p.id) === String(id)) {
-          return { ...p, title, tag, desc, tech: techArray, url };
+          return { ...p, title, tag, desc, tech: techArray, url: url || '#', image, caseStudy: caseStudy || p.caseStudy };
         }
         return p;
       });
@@ -401,7 +421,9 @@ if (adminAddProjectForm) {
         tag,
         desc,
         tech: techArray,
-        url: url || '#'
+        url: url || '#',
+        image,
+        caseStudy
       };
       updatedList.unshift(newProj);
     }
@@ -578,13 +600,22 @@ if (desktopSidebarToggle) desktopSidebarToggle.addEventListener('click', toggleD
 if (mobileSidebarToggle) mobileSidebarToggle.addEventListener('click', openMobileSidebar);
 if (sidebarBackdrop) sidebarBackdrop.addEventListener('click', closeMobileSidebar);
 
-// Close mobile sidebar when selecting menu tab on mobile view
-navItems.forEach(item => {
-  item.addEventListener('click', () => {
-    if (window.innerWidth <= 768) {
-      closeMobileSidebar();
+// Close modals on backdrop click or Escape key
+[adminNewsModal, adminProjectModal].forEach((modal) => {
+  if (!modal) return;
+  modal.addEventListener('click', (e) => {
+    if (e.target === modal) {
+      if (modal === adminNewsModal) closeAdminNewsModal();
+      if (modal === adminProjectModal) closeAdminProjectModal();
     }
   });
+});
+
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') {
+    closeAdminNewsModal();
+    closeAdminProjectModal();
+  }
 });
 
 // Change Password Handler
@@ -627,7 +658,6 @@ if (changePasswordForm) {
       const data = await res.json();
 
       if (res.ok && data.success) {
-        localStorage.setItem('admin_password', newPassword);
         alert('Sukses! ' + data.message);
         changePasswordForm.reset();
       } else {
@@ -1196,6 +1226,7 @@ async function loadSocialMediaData() {
     if (document.getElementById('socialGithubInput')) document.getElementById('socialGithubInput').value = socialData.github || '';
     if (document.getElementById('socialLinkedinInput')) document.getElementById('socialLinkedinInput').value = socialData.linkedin || '';
     if (document.getElementById('socialInstagramInput')) document.getElementById('socialInstagramInput').value = socialData.instagram || '';
+    if (document.getElementById('socialFacebookInput')) document.getElementById('socialFacebookInput').value = socialData.facebook || '';
     if (document.getElementById('socialTwitterInput')) document.getElementById('socialTwitterInput').value = socialData.twitter || '';
     if (document.getElementById('socialWhatsappInput')) document.getElementById('socialWhatsappInput').value = socialData.whatsapp || '';
     if (document.getElementById('socialEmailInput')) document.getElementById('socialEmailInput').value = socialData.email || '';
@@ -1215,6 +1246,7 @@ if (socialForm) {
       github: document.getElementById('socialGithubInput').value.trim(),
       linkedin: document.getElementById('socialLinkedinInput').value.trim(),
       instagram: document.getElementById('socialInstagramInput').value.trim(),
+      facebook: document.getElementById('socialFacebookInput')?.value.trim() || '',
       twitter: document.getElementById('socialTwitterInput').value.trim(),
       whatsapp: document.getElementById('socialWhatsappInput').value.trim(),
       email: document.getElementById('socialEmailInput').value.trim()
